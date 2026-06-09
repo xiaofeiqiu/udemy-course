@@ -1,0 +1,1243 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Godot Technical Docs</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f7f8fb;
+      --panel: #ffffff;
+      --panel-soft: #f0f4f8;
+      --line: #d7dee8;
+      --line-strong: #b7c2d1;
+      --text: #17202a;
+      --muted: #5d6d7e;
+      --accent: #0f766e;
+      --accent-dark: #115e59;
+      --accent-soft: #d9f3ef;
+      --code-bg: #f6f8fa;
+      --code-text: #24292f;
+      --shadow: 0 14px 36px rgba(23, 32, 42, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      letter-spacing: 0;
+    }
+
+    button,
+    input {
+      font: inherit;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      position: sticky;
+      top: 0;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      border-right: 1px solid var(--line);
+      background: var(--panel);
+    }
+
+    .sidebar-header {
+      padding: 18px 18px 14px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .eyebrow {
+      margin: 0 0 5px;
+      color: var(--accent-dark);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 20px;
+      line-height: 1.2;
+    }
+
+    .meta {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin-top: 12px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      flex: 0 0 auto;
+      border-radius: 999px;
+      background: var(--line-strong);
+    }
+
+    .status-dot.ready {
+      background: var(--accent);
+    }
+
+    .status-dot.error {
+      background: #b42318;
+    }
+
+    .search-wrap {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .search {
+      width: 100%;
+      min-height: 40px;
+      border: 1px solid var(--line-strong);
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: #fff;
+      color: var(--text);
+      outline: none;
+    }
+
+    .search:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.15);
+    }
+
+    .file-list {
+      flex: 1;
+      overflow: auto;
+      padding: 10px;
+    }
+
+    .group {
+      margin: 0 0 12px;
+    }
+
+    .group-title {
+      padding: 8px 8px 5px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0;
+      text-transform: uppercase;
+    }
+
+    .file-button {
+      display: block;
+      width: 100%;
+      min-height: 38px;
+      border: 0;
+      border-radius: 7px;
+      padding: 8px;
+      background: transparent;
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .file-button:hover {
+      background: var(--panel-soft);
+    }
+
+    .file-button.active {
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+      font-weight: 700;
+    }
+
+    .file-name {
+      display: block;
+      overflow-wrap: anywhere;
+      font-size: 14px;
+      line-height: 1.25;
+    }
+
+    .file-path {
+      display: block;
+      margin-top: 3px;
+      overflow-wrap: anywhere;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.2;
+    }
+
+    .content {
+      min-width: 0;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 62px;
+      border-bottom: 1px solid var(--line);
+      padding: 12px 28px;
+      background: rgba(247, 248, 251, 0.92);
+      backdrop-filter: blur(10px);
+    }
+
+    .current-path {
+      min-width: 0;
+      overflow: hidden;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: 13px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+      flex: 0 0 auto;
+      align-items: center;
+    }
+
+    .icon-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 36px;
+      height: 36px;
+      border: 1px solid var(--line-strong);
+      border-radius: 7px;
+      padding: 0 10px;
+      background: var(--panel);
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .icon-button:hover {
+      border-color: var(--accent);
+      color: var(--accent-dark);
+    }
+
+    .reader {
+      width: min(1120px, calc(100vw - 410px));
+      margin: 0 auto;
+      padding: 34px 34px 72px;
+    }
+
+    .doc {
+      width: 100%;
+      max-width: 100%;
+    }
+
+    .markdown-body {
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 16px;
+    }
+
+    .doc h1,
+    .doc h2,
+    .doc h3,
+    .doc h4 {
+      line-height: 1.25;
+      letter-spacing: 0;
+    }
+
+    .doc h1 {
+      margin: 0 0 24px;
+      font-size: 34px;
+    }
+
+    .doc h2 {
+      margin: 34px 0 14px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--line);
+      font-size: 24px;
+    }
+
+    .doc h3 {
+      margin: 28px 0 12px;
+      font-size: 19px;
+    }
+
+    .doc p,
+    .doc li {
+      line-height: 1.65;
+    }
+
+    .doc a {
+      color: var(--accent-dark);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .doc table {
+      display: block;
+      width: 100%;
+      max-width: 100%;
+      overflow-x: auto;
+      border-collapse: collapse;
+      margin: 18px 0;
+      background: var(--panel);
+    }
+
+    .doc th,
+    .doc td {
+      border: 1px solid var(--line);
+      padding: 9px 10px;
+      vertical-align: top;
+    }
+
+    .doc th {
+      background: var(--panel-soft);
+      font-weight: 800;
+    }
+
+    .doc h2:first-of-type + table {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(23, 32, 42, 0.07);
+    }
+
+    .doc h2:first-of-type + table td:first-child {
+      width: 210px;
+      min-width: 180px;
+      background: #f6f8fa;
+      color: var(--muted);
+      font-weight: 800;
+    }
+
+    .doc code {
+      border-radius: 5px;
+      padding: 2px 5px;
+      background: #e8edf3;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: 0.92em;
+    }
+
+    .doc pre {
+      overflow-x: auto;
+      border-radius: 8px;
+      padding: 15px;
+      background: var(--code-bg);
+      color: var(--code-text);
+    }
+
+    .doc pre code {
+      padding: 0;
+      background: transparent;
+      color: inherit;
+    }
+
+    .diagram-shell {
+      margin: 22px 0;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--panel);
+      box-shadow: 0 8px 24px rgba(23, 32, 42, 0.08);
+    }
+
+    .diagram-toolbar {
+      display: flex;
+      gap: 6px;
+      justify-content: flex-end;
+      border-bottom: 1px solid var(--line);
+      padding: 8px;
+      background: var(--panel-soft);
+    }
+
+    .diagram-viewport {
+      position: relative;
+      height: min(62vh, 640px);
+      min-height: 300px;
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    .diagram-viewport svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .empty {
+      display: grid;
+      place-items: center;
+      min-height: 360px;
+      border: 1px dashed var(--line-strong);
+      border-radius: 8px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .error-box {
+      border: 1px solid #fecdca;
+      border-radius: 8px;
+      padding: 14px 16px;
+      background: #fffbfa;
+      color: #912018;
+      line-height: 1.5;
+    }
+
+    @media (max-width: 860px) {
+      .app {
+        grid-template-columns: 1fr;
+      }
+
+      .sidebar {
+        position: static;
+        height: auto;
+        max-height: 48vh;
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .reader {
+        width: 100%;
+        padding: 24px 18px 56px;
+      }
+
+      .topbar {
+        padding: 10px 18px;
+      }
+
+      .doc h1 {
+        font-size: 28px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" aria-label="Document navigation">
+      <header class="sidebar-header">
+        <p class="eyebrow">Technical</p>
+        <h1>Godot Technical Docs</h1>
+        <div class="meta">
+          <span id="status-dot" class="status-dot"></span>
+          <span id="status-text">Loading documents</span>
+        </div>
+      </header>
+      <div class="search-wrap">
+        <input id="search" class="search" type="search" placeholder="Filter files" autocomplete="off">
+      </div>
+      <nav id="file-list" class="file-list" aria-label="Markdown files"></nav>
+    </aside>
+
+    <main class="content">
+      <div class="topbar">
+        <div id="current-path" class="current-path">architecture.md</div>
+        <div class="actions">
+          <button id="reload" class="icon-button" type="button" title="Reload file list" aria-label="Reload file list">&#8635;</button>
+          <button id="open-raw" class="icon-button" type="button" title="Open Markdown source" aria-label="Open Markdown source">{}</button>
+        </div>
+      </div>
+      <section class="reader">
+        <article id="doc" class="doc markdown-body">
+          <div class="empty">Loading documents</div>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      const DOC_ROOT = "gd";
+      const INDEX_FILE = "gd-file-index.md";
+      const DEFAULT_DOCUMENT = "architecture.md";
+      const GUIDE_DOCUMENTS = [
+        "README.md",
+        "architecture.md",
+        "implementation-order.md",
+        "scene-contracts.md",
+        "module-boundaries.md",
+        "validation-checkpoints.md",
+        "gd-file-index.md",
+      ];
+      const GROUP_ORDER = ["Guide", "Core", "Modules", "Services", "Demo Game", "Other"];
+      const SCRIPT_TIMEOUT_MS = 7000;
+      const STYLESHEETS = [
+        "https://cdn.jsdelivr.net/npm/github-markdown-css@5.5.1/github-markdown-light.min.css",
+        "https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/styles/github.min.css",
+      ];
+      const LIBRARIES = [
+        {
+          name: "markdown-it",
+          globalName: "markdownit",
+          required: true,
+          urls: [
+            "https://cdn.jsdelivr.net/npm/markdown-it@14.1.0/dist/markdown-it.min.js",
+            "https://cdnjs.cloudflare.com/ajax/libs/markdown-it/14.1.0/markdown-it.min.js",
+            "https://unpkg.com/markdown-it@14.1.0/dist/markdown-it.min.js",
+          ],
+        },
+        {
+          name: "highlight.js",
+          globalName: "hljs",
+          required: false,
+          urls: [
+            "https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/lib/common.min.js",
+            "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js",
+            "https://unpkg.com/@highlightjs/cdn-assets@11.9.0/highlight.min.js",
+          ],
+        },
+        {
+          name: "DOMPurify",
+          globalName: "DOMPurify",
+          required: false,
+          urls: [
+            "https://cdn.jsdelivr.net/npm/dompurify@3.0.8/dist/purify.min.js",
+            "https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.8/purify.min.js",
+            "https://unpkg.com/dompurify@3.0.8/dist/purify.min.js",
+          ],
+        },
+        {
+          name: "Mermaid",
+          globalName: "mermaid",
+          required: false,
+          urls: [
+            "https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js",
+            "https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.9.1/mermaid.min.js",
+            "https://unpkg.com/mermaid@10.9.1/dist/mermaid.min.js",
+          ],
+        },
+        {
+          name: "svg-pan-zoom",
+          globalName: "svgPanZoom",
+          required: false,
+          urls: [
+            "https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js",
+            "https://cdnjs.cloudflare.com/ajax/libs/svg-pan-zoom/3.6.1/svg-pan-zoom.min.js",
+            "https://unpkg.com/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js",
+          ],
+        },
+      ];
+      const state = {
+        files: [],
+        fileSet: new Set(),
+        fileMap: new Map(),
+        sourcePathMap: new Map(),
+        currentPath: "",
+        docBaseUrl: new URL("./", window.location.href).href,
+        sourceLabel: "",
+        panZoomInstances: [],
+        markdown: null,
+        optionalLibraryWarnings: [],
+      };
+
+      const els = {
+        doc: document.getElementById("doc"),
+        fileList: document.getElementById("file-list"),
+        search: document.getElementById("search"),
+        statusDot: document.getElementById("status-dot"),
+        statusText: document.getElementById("status-text"),
+        currentPath: document.getElementById("current-path"),
+        reload: document.getElementById("reload"),
+        openRaw: document.getElementById("open-raw"),
+      };
+
+      if (document.readyState === "loading") {
+        window.addEventListener("DOMContentLoaded", init);
+      } else {
+        init();
+      }
+      window.addEventListener("hashchange", () => {
+        const hashPath = decodeURIComponent(window.location.hash.slice(1));
+        if (hashPath && hashPath !== state.currentPath) {
+          openDocument(hashPath);
+        }
+      });
+
+      async function init() {
+        try {
+          loadOptionalStylesheets();
+          await loadRenderLibraries();
+          configureMarkdown();
+          configureMermaid();
+
+          els.search.addEventListener("input", renderFileList);
+          els.reload.addEventListener("click", refresh);
+          els.openRaw.addEventListener("click", () => {
+            if (!state.currentPath) return;
+            window.open(markdownUrl(state.currentPath), "_blank", "noopener");
+          });
+
+          await refresh();
+        } catch (error) {
+          setStatus("Render setup failed", "error");
+          setDocumentHtml(`<div class="error-box">${escapeHtml(error.message)}</div>`);
+        }
+      }
+
+      function configureMarkdown() {
+        state.markdown = window.markdownit({
+          html: false,
+          linkify: true,
+          typographer: true,
+          breaks: true,
+          highlight: (source, language) => {
+            if (!window.hljs) {
+              return escapeHtml(source);
+            }
+
+            try {
+              if (language && window.hljs.getLanguage(language)) {
+                return window.hljs.highlight(source, { language }).value;
+              }
+              return window.hljs.highlightAuto(source).value;
+            } catch (_error) {
+              return escapeHtml(source);
+            }
+          },
+        });
+      }
+
+      function configureMermaid() {
+        if (!window.mermaid) return;
+        window.mermaid.initialize({
+          startOnLoad: false,
+          securityLevel: "loose",
+          theme: "base",
+          flowchart: {
+            useMaxWidth: false,
+            htmlLabels: true,
+          },
+        });
+      }
+
+      async function loadRenderLibraries() {
+        setStatus("Loading render libraries", "loading");
+        for (const library of LIBRARIES) {
+          const loaded = await loadLibrary(library);
+          if (!loaded && !library.required) {
+            state.optionalLibraryWarnings.push(library.name);
+          }
+        }
+      }
+
+      function loadOptionalStylesheets() {
+        for (const url of STYLESHEETS) {
+          const link = document.createElement("link");
+          link.rel = "stylesheet";
+          link.href = url;
+          document.head.appendChild(link);
+        }
+      }
+
+      async function loadLibrary(library) {
+        if (window[library.globalName]) return true;
+
+        const errors = [];
+        for (const url of library.urls) {
+          try {
+            await loadScript(url);
+            if (window[library.globalName]) return true;
+            errors.push(`${url} loaded without ${library.globalName}`);
+          } catch (error) {
+            errors.push(error.message);
+          }
+        }
+
+        if (library.required) {
+          throw new Error(`${library.name} could not load. Check network access to jsDelivr, cdnjs, or unpkg. Last error: ${errors[errors.length - 1] || "unknown"}`);
+        }
+        return false;
+      }
+
+      function loadScript(url) {
+        return new Promise((resolve, reject) => {
+          const script = document.createElement("script");
+          let done = false;
+
+          const timer = window.setTimeout(() => {
+            if (done) return;
+            done = true;
+            script.remove();
+            reject(new Error(`Timed out loading ${url}`));
+          }, SCRIPT_TIMEOUT_MS);
+
+          script.src = url;
+          script.async = true;
+          script.onload = () => {
+            if (done) return;
+            done = true;
+            window.clearTimeout(timer);
+            resolve();
+          };
+          script.onerror = () => {
+            if (done) return;
+            done = true;
+            window.clearTimeout(timer);
+            script.remove();
+            reject(new Error(`Failed to load ${url}`));
+          };
+          document.head.appendChild(script);
+        });
+      }
+
+      async function refresh() {
+        setStatus("Loading documents", "loading");
+        setDocumentHtml('<div class="empty">Loading documents</div>');
+
+        try {
+          const source = await discoverFiles();
+          state.files = source.files;
+          state.fileSet = new Set(source.files.map((file) => file.path));
+          state.fileMap = new Map(source.files.map((file) => [file.path, file]));
+          state.sourcePathMap = new Map(source.files.map((file) => [file.sourcePath || file.path, file.path]));
+          state.docBaseUrl = source.docBaseUrl || new URL("./", window.location.href).href;
+          state.sourceLabel = source.label;
+
+          renderFileList();
+          let status = `${state.files.length} documents from ${source.label}`;
+          if (state.optionalLibraryWarnings.length > 0) {
+            status += `; limited: ${state.optionalLibraryWarnings.join(", ")}`;
+          }
+          setStatus(status, "ready");
+
+          const hashPath = decodeURIComponent(window.location.hash.slice(1));
+          const firstPath = normalizeExistingPath(hashPath)
+            || normalizeExistingPath(DEFAULT_DOCUMENT)
+            || state.files[0]?.path
+            || "";
+          if (firstPath) {
+            await openDocument(firstPath);
+          } else {
+            setDocumentHtml('<div class="empty">No Markdown documents found</div>');
+          }
+        } catch (error) {
+          setStatus("Document discovery failed", "error");
+          setDocumentHtml(`<div class="error-box">${escapeHtml(error.message)}</div>`);
+        }
+      }
+
+      async function discoverFiles() {
+        const loaders = [
+          loadFromDirectoryListing,
+          loadFromGitHubTree,
+          loadFromMarkdownIndex,
+        ];
+
+        const errors = [];
+        for (const loader of loaders) {
+          try {
+            const source = await loader();
+            if (source.files.length > 0) {
+              source.files = sortFiles(dedupeFiles(source.files));
+              return source;
+            }
+          } catch (error) {
+            errors.push(error.message);
+          }
+        }
+
+        throw new Error(`Unable to discover Markdown files. ${errors.join(" ")}`);
+      }
+
+      async function loadFromDirectoryListing() {
+        const docsBaseUrl = new URL("./", window.location.href).href;
+        const rootUrl = new URL(`${DOC_ROOT}/`, docsBaseUrl).href;
+        const visited = new Set();
+        const files = guideDocumentFiles();
+
+        async function crawl(url) {
+          if (visited.has(url)) return;
+          visited.add(url);
+
+          const response = await fetch(url, { cache: "no-store" });
+          if (!response.ok) {
+            throw new Error(`Directory listing unavailable at ${url}`);
+          }
+
+          const contentType = response.headers.get("content-type") || "";
+          if (!contentType.includes("text/html")) {
+            throw new Error(`Directory listing is not HTML at ${url}`);
+          }
+
+          const html = await response.text();
+          const doc = new DOMParser().parseFromString(html, "text/html");
+          const links = Array.from(doc.querySelectorAll("a[href]"));
+
+          for (const link of links) {
+            const href = link.getAttribute("href");
+            if (!href || href.startsWith("?") || href.startsWith("#")) continue;
+
+            const child = new URL(href, url).href;
+            if (!child.startsWith(rootUrl) || child === url) continue;
+
+            const cleanChild = child.split("#")[0].split("?")[0];
+            const relPath = decodeURIComponent(cleanChild.slice(rootUrl.length)).replace(/\/$/, "");
+            if (!relPath || relPath.startsWith("..")) continue;
+
+            if (relPath.endsWith(".md")) {
+              files.push(toFileEntry(`${DOC_ROOT}/${relPath}`));
+              continue;
+            }
+
+            if (cleanChild.endsWith("/")) {
+              await crawl(cleanChild);
+            }
+          }
+        }
+
+        await crawl(rootUrl);
+        return {
+          label: "directory scan",
+          files,
+          docBaseUrl: docsBaseUrl,
+        };
+      }
+
+      async function loadFromGitHubTree() {
+        const config = inferGitHubConfig();
+        if (!config) {
+          throw new Error("GitHub repository could not be inferred.");
+        }
+
+        const treeUrl = `https://api.github.com/repos/${config.repo}/git/trees/${encodeURIComponent(config.branch)}?recursive=1`;
+        const response = await fetch(treeUrl, {
+          headers: {
+            Accept: "application/vnd.github+json",
+          },
+        });
+
+        if (!response.ok) {
+          throw new Error(`GitHub tree unavailable for ${config.repo}@${config.branch}`);
+        }
+
+        const payload = await response.json();
+        const basePath = config.basePath.replace(/\/$/, "");
+        const prefix = basePath ? `${basePath}/` : "";
+        const files = (payload.tree || [])
+          .filter((entry) => entry.type === "blob" && entry.path.startsWith(prefix) && entry.path.endsWith(".md"))
+          .map((entry) => toFileEntry(entry.path.slice(prefix.length)));
+
+        const rawBase = `https://raw.githubusercontent.com/${config.repo}/${encodeURIComponent(config.branch)}/${prefix}`;
+        return {
+          label: "GitHub tree",
+          files,
+          docBaseUrl: rawBase,
+        };
+      }
+
+      function inferGitHubConfig() {
+        const params = new URLSearchParams(window.location.search);
+        const repoParam = params.get("repo");
+        const branch = params.get("branch") || "main";
+        const pathParts = window.location.pathname.split("/").filter(Boolean);
+
+        if (repoParam && repoParam.includes("/")) {
+          return {
+            repo: repoParam,
+            branch,
+            basePath: params.get("base") || inferBasePath(pathParts, null),
+          };
+        }
+
+        if (!window.location.hostname.endsWith(".github.io")) {
+          return null;
+        }
+
+        const owner = window.location.hostname.slice(0, -".github.io".length);
+        const projectRepo = pathParts[0] && pathParts[0] !== "docs" ? pathParts[0] : "";
+        const repo = projectRepo ? `${owner}/${projectRepo}` : `${owner}/${owner}.github.io`;
+
+        return {
+          repo,
+          branch,
+          basePath: params.get("base") || inferBasePath(pathParts, projectRepo),
+        };
+      }
+
+      function inferBasePath(pathParts, projectRepo) {
+        const withoutFile = pathParts[pathParts.length - 1] === "index.html"
+          ? pathParts.slice(0, -1)
+          : pathParts;
+        const repoRelative = projectRepo && withoutFile[0] === projectRepo
+          ? withoutFile.slice(1)
+          : withoutFile;
+        return repoRelative.filter(Boolean).join("/");
+      }
+
+      async function loadFromMarkdownIndex() {
+        const response = await fetch(INDEX_FILE, { cache: "no-store" });
+        if (!response.ok) {
+          throw new Error(`${INDEX_FILE} unavailable.`);
+        }
+
+        const markdown = await response.text();
+        const files = guideDocumentFiles();
+        const linkPattern = /\]\((gd\/[^)#?]+\.md)(?:[#?][^)]+)?\)/g;
+        let match = linkPattern.exec(markdown);
+        while (match) {
+          files.push(toFileEntry(match[1]));
+          match = linkPattern.exec(markdown);
+        }
+
+        return {
+          label: INDEX_FILE,
+          files,
+          docBaseUrl: new URL("./", window.location.href).href,
+        };
+      }
+
+      function sortFiles(files) {
+        return files.sort((a, b) => {
+          const groupA = topGroup(a.path);
+          const groupB = topGroup(b.path);
+          if (groupA !== groupB) {
+            const rankDelta = groupRank(groupA) - groupRank(groupB);
+            return rankDelta || groupA.localeCompare(groupB);
+          }
+          if (groupA === "Guide") {
+            const rankDelta = guideRank(a.path) - guideRank(b.path);
+            return rankDelta || a.path.localeCompare(b.path);
+          }
+          return a.path.localeCompare(b.path);
+        });
+      }
+
+      function dedupeFiles(files) {
+        const seen = new Set();
+        return files.filter((file) => {
+          if (!file.path || seen.has(file.path)) return false;
+          seen.add(file.path);
+          return true;
+        });
+      }
+
+      function guideDocumentFiles() {
+        return GUIDE_DOCUMENTS.map((path) => toFileEntry(path));
+      }
+
+      function toFileEntry(sourcePath) {
+        const normalizedSourcePath = normalizeDocPath(sourcePath);
+        const path = normalizedSourcePath.startsWith(`${DOC_ROOT}/`)
+          ? normalizedSourcePath.slice(`${DOC_ROOT}/`.length)
+          : normalizedSourcePath;
+        return {
+          path,
+          sourcePath: normalizedSourcePath,
+        };
+      }
+
+      function renderFileList() {
+        const filter = els.search.value.trim().toLowerCase();
+        const visibleFiles = state.files.filter((file) => {
+          if (!filter) return true;
+          return file.path.toLowerCase().includes(filter);
+        });
+
+        const groups = new Map();
+        for (const file of visibleFiles) {
+          const group = topGroup(file.path);
+          if (!groups.has(group)) groups.set(group, []);
+          groups.get(group).push(file);
+        }
+
+        els.fileList.textContent = "";
+        if (visibleFiles.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "empty";
+          empty.textContent = "No matching files";
+          els.fileList.appendChild(empty);
+          return;
+        }
+
+        for (const [groupName, files] of groups) {
+          const section = document.createElement("section");
+          section.className = "group";
+
+          const title = document.createElement("div");
+          title.className = "group-title";
+          title.textContent = groupName;
+          section.appendChild(title);
+
+          for (const file of files) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = `file-button${file.path === state.currentPath ? " active" : ""}`;
+            button.addEventListener("click", () => openDocument(file.path));
+
+            const fileName = document.createElement("span");
+            fileName.className = "file-name";
+            fileName.textContent = file.path.split("/").pop();
+            button.appendChild(fileName);
+
+            const filePath = document.createElement("span");
+            filePath.className = "file-path";
+            filePath.textContent = displayParentPath(file);
+            button.appendChild(filePath);
+
+            section.appendChild(button);
+          }
+
+          els.fileList.appendChild(section);
+        }
+      }
+
+      function topGroup(path) {
+        if (!path.includes("/") || GUIDE_DOCUMENTS.includes(path)) return "Guide";
+        if (path.startsWith("addons/gameplay_modules/core/")) return "Core";
+        if (path.startsWith("addons/gameplay_modules/modules/")) return "Modules";
+        if (path.startsWith("addons/gameplay_modules/services/")) return "Services";
+        if (path.startsWith("game/")) return "Demo Game";
+        return path.split("/")[0] || "Other";
+      }
+
+      function groupRank(group) {
+        const index = GROUP_ORDER.indexOf(group);
+        return index === -1 ? GROUP_ORDER.length : index;
+      }
+
+      function guideRank(path) {
+        const index = GUIDE_DOCUMENTS.indexOf(path);
+        return index === -1 ? GUIDE_DOCUMENTS.length : index;
+      }
+
+      function displayParentPath(file) {
+        const sourcePath = file.sourcePath || file.path;
+        if (!sourcePath.includes("/")) return ".";
+        return sourcePath.replace(/\/[^/]+$/, "");
+      }
+
+      async function openDocument(path) {
+        const normalizedPath = normalizeExistingPath(path);
+        if (!normalizedPath) {
+          setDocumentHtml(`<div class="error-box">Document not found: ${escapeHtml(path)}</div>`);
+          return;
+        }
+
+        disposePanZoom();
+        state.currentPath = normalizedPath;
+        els.currentPath.textContent = sourcePathFor(normalizedPath);
+        renderFileList();
+
+        if (decodeURIComponent(window.location.hash.slice(1)) !== normalizedPath) {
+          window.history.replaceState(null, "", `#${encodeURIComponent(normalizedPath)}`);
+        }
+
+        try {
+          const response = await fetch(markdownUrl(normalizedPath), { cache: "no-store" });
+          if (!response.ok) {
+            throw new Error(`Unable to load ${sourcePathFor(normalizedPath)}`);
+          }
+
+          const markdown = await response.text();
+          renderMarkdown(markdown);
+          await renderMermaid();
+          wireMarkdownLinks();
+        } catch (error) {
+          setDocumentHtml(`<div class="error-box">${escapeHtml(error.message)}</div>`);
+        }
+      }
+
+      function normalizeExistingPath(path) {
+        if (!path) return "";
+        const cleanPath = normalizeDocPath(path.replace(/^docs\/technical\//, ""));
+        if (state.fileSet.has(cleanPath)) return cleanPath;
+        if (state.sourcePathMap.has(cleanPath)) return state.sourcePathMap.get(cleanPath);
+        if (cleanPath.startsWith(`${DOC_ROOT}/`)) {
+          const strippedPath = cleanPath.slice(`${DOC_ROOT}/`.length);
+          if (state.fileSet.has(strippedPath)) return strippedPath;
+        }
+        return "";
+      }
+
+      function markdownUrl(path) {
+        return new URL(sourcePathFor(path), state.docBaseUrl).href;
+      }
+
+      function sourcePathFor(path) {
+        return state.fileMap.get(path)?.sourcePath || path;
+      }
+
+      function renderMarkdown(markdown) {
+        const html = state.markdown.render(markdown);
+        const safeHtml = window.DOMPurify ? window.DOMPurify.sanitize(html, {
+          ADD_TAGS: ["svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan", "marker", "defs"],
+          ADD_ATTR: ["viewBox", "d", "x", "y", "x1", "x2", "y1", "y2", "cx", "cy", "r", "rx", "ry", "points", "marker-end", "marker-start"],
+        }) : html;
+        setDocumentHtml(safeHtml);
+
+        if (!window.mermaid) return;
+        const mermaidCodes = Array.from(els.doc.querySelectorAll("pre code.language-mermaid"));
+        for (const code of mermaidCodes) {
+          const shell = document.createElement("div");
+          shell.className = "diagram-shell";
+
+          const toolbar = document.createElement("div");
+          toolbar.className = "diagram-toolbar";
+          toolbar.innerHTML = `
+            <button class="icon-button" type="button" data-diagram-action="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+            <button class="icon-button" type="button" data-diagram-action="zoom-out" title="Zoom out" aria-label="Zoom out">-</button>
+            <button class="icon-button" type="button" data-diagram-action="reset" title="Reset zoom" aria-label="Reset zoom">100%</button>
+          `;
+
+          const viewport = document.createElement("div");
+          viewport.className = "diagram-viewport";
+
+          const diagram = document.createElement("div");
+          diagram.className = "mermaid";
+          diagram.textContent = code.textContent;
+
+          viewport.appendChild(diagram);
+          shell.appendChild(toolbar);
+          shell.appendChild(viewport);
+          code.closest("pre").replaceWith(shell);
+        }
+      }
+
+      async function renderMermaid() {
+        if (!window.mermaid) return;
+        const diagrams = Array.from(els.doc.querySelectorAll(".mermaid"));
+        if (diagrams.length === 0) return;
+
+        try {
+          await window.mermaid.run({ nodes: diagrams });
+        } catch (error) {
+          for (const diagram of diagrams) {
+            const message = document.createElement("div");
+            message.className = "error-box";
+            message.textContent = error.message;
+            diagram.replaceWith(message);
+          }
+          return;
+        }
+
+        for (const shell of els.doc.querySelectorAll(".diagram-shell")) {
+          const svg = shell.querySelector("svg");
+          if (!svg) continue;
+
+          svg.removeAttribute("height");
+          svg.removeAttribute("width");
+          if (!window.svgPanZoom) {
+            const toolbar = shell.querySelector(".diagram-toolbar");
+            if (toolbar) toolbar.hidden = true;
+            continue;
+          }
+
+          const instance = window.svgPanZoom(svg, {
+            zoomEnabled: true,
+            controlIconsEnabled: false,
+            fit: true,
+            center: true,
+            minZoom: 0.2,
+            maxZoom: 24,
+            zoomScaleSensitivity: 0.22,
+          });
+          state.panZoomInstances.push(instance);
+
+          shell.querySelector('[data-diagram-action="zoom-in"]').addEventListener("click", () => instance.zoomIn());
+          shell.querySelector('[data-diagram-action="zoom-out"]').addEventListener("click", () => instance.zoomOut());
+          shell.querySelector('[data-diagram-action="reset"]').addEventListener("click", () => {
+            instance.resetZoom();
+            instance.fit();
+            instance.center();
+          });
+
+          window.setTimeout(() => {
+            instance.resize();
+            instance.fit();
+            instance.center();
+          }, 0);
+        }
+      }
+
+      function wireMarkdownLinks() {
+        const links = Array.from(els.doc.querySelectorAll("a[href]"));
+        for (const link of links) {
+          const href = link.getAttribute("href");
+          if (!href || href.startsWith("#") || /^[a-z][a-z0-9+.-]*:/i.test(href)) continue;
+
+          const [targetPath, fragment = ""] = href.split("#");
+          if (!targetPath.endsWith(".md")) continue;
+
+          const normalized = targetPath.startsWith(`${DOC_ROOT}/`)
+            ? normalizeDocPath(targetPath.slice(`${DOC_ROOT}/`.length))
+            : normalizeDocPath(resolveRelativePath(state.currentPath, targetPath));
+          if (!state.fileSet.has(normalized)) continue;
+
+          link.addEventListener("click", (event) => {
+            event.preventDefault();
+            openDocument(normalized).then(() => {
+              if (fragment) {
+                document.getElementById(fragment)?.scrollIntoView({ block: "start" });
+              }
+            });
+          });
+        }
+      }
+
+      function resolveRelativePath(fromPath, toPath) {
+        if (toPath.startsWith("/")) return toPath.slice(1);
+        const baseParts = fromPath.split("/");
+        baseParts.pop();
+        return [...baseParts, ...toPath.split("/")].join("/");
+      }
+
+      function normalizeDocPath(path) {
+        const parts = [];
+        for (const part of path.split("/")) {
+          if (!part || part === ".") continue;
+          if (part === "..") {
+            parts.pop();
+            continue;
+          }
+          parts.push(part);
+        }
+        return parts.join("/");
+      }
+
+      function setStatus(text, kind) {
+        els.statusText.textContent = text;
+        els.statusDot.className = `status-dot ${kind === "ready" ? "ready" : kind === "error" ? "error" : ""}`;
+      }
+
+      function setDocumentHtml(html) {
+        disposePanZoom();
+        els.doc.innerHTML = html;
+      }
+
+      function disposePanZoom() {
+        for (const instance of state.panZoomInstances) {
+          try {
+            instance.destroy();
+          } catch (_error) {
+            // Ignore destroyed instances during fast document switching.
+          }
+        }
+        state.panZoomInstances = [];
+      }
+
+      function escapeHtml(value) {
+        return String(value)
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("'", "&#039;");
+      }
+    })();
+  </script>
+</body>
+</html>

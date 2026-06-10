@@ -2,7 +2,7 @@
 
 This document defines the minimum acceptance target for a Godot 4 dry run of the course demo.
 
-The dry run is not a full course implementation. It is a feasibility build used to prove that the planned module sequence can produce a playable Action RPG slice without breaking the reusable addon boundary.
+The dry run is not a full course implementation. It is a feasibility build used to prove that the planned module sequence can produce a playable Action RPG slice through a reusable kit path without breaking the addon boundary.
 
 ## Current Repository State
 
@@ -31,19 +31,35 @@ The current dry-run prototype includes:
 1. `godot-demo/project.godot` and `game/scenes/main.tscn`.
 2. Player movement with camera bounds.
 3. A village and field transition.
-4. Enemy chase, damage, death, loot, and player damage.
-5. Melee attack and a spark skill.
-6. Player healing, death, restart, XP, level-up, and shop upgrade.
-7. Inventory, potion use, herb pickup, quest accept, quest completion, and quest reward.
-8. Save/load for world state, player state, health, inventory, and quest state.
-9. A generated background music stream for manual play.
-10. A headless `--dry-run` smoke path exposed through `make demo-check`.
+4. A minimal kit under `godot-demo/addons/gameplay_modules/`.
+5. `GKActor`, `GKActionRunner`, `GKAction`, `GKEffectContext`, and `GKEventBus`.
+6. Ability definitions/components for melee, spark, and potion use.
+7. Damage, heal, give-item, and quest-progress effects.
+8. Quest and quest objective definitions registered from demo content.
+9. Loot table and reward definitions.
+10. Enemy chase, damage, death, loot, and player damage.
+11. Melee attack and a spark skill.
+12. Player healing, death, restart, XP, level-up, and shop upgrade.
+13. Inventory, potion use, herb pickup, quest accept, quest completion, and quest reward.
+14. Save/load for world state, player state, health, inventory, and quest state.
+15. A generated background music stream for manual play.
+16. A headless `--dry-run` smoke path exposed through `make demo-check`.
 
 Latest validation:
 
 ```text
 make demo-check
-[DRY_RUN] PASS all 17 checks
+[DRY_RUN] PASS all 22 checks
+```
+
+The 22 checks include explicit kit-route assertions:
+
+```text
+kit action runner used
+kit damage effect used
+kit heal effect used
+kit quest effect used
+kit reward/loot used
 ```
 
 ## Minimum Demo Acceptance Checklist
@@ -68,6 +84,18 @@ A final course demo is acceptable only when all of these are true:
 16. The player can move between at least two room scenes or room definitions.
 17. A room clear reward can be selected and applied using loot/effect concepts.
 18. One new skill, item, enemy, room, or quest can be added mostly from data/resources instead of changing core runtime code.
+
+For this dry run, gameplay result authority must go through the kit:
+
+1. Melee and spark damage use `GKAbilityComponent`, `GKActionRunner`, and `GKDamageEffect`.
+2. Potion healing uses `GKAbilityComponent`, `GKActionRunner`, and `GKHealEffect`.
+3. Pickups use `GKGiveItemEffect` and `GKInventoryComponent`.
+4. Kill and pickup quest progress use `GKQuestProgressEffect` and `GKQuestComponent`.
+5. Concrete quest content lives in demo-created `GKQuestDefinition` and `GKQuestObjectiveDefinition` resources.
+6. Enemy drops use `GKLootTableDefinition` and `GKRewardDefinition`.
+7. Quest reward gold uses `GKRewardDefinition` and `GKGiveItemEffect`.
+8. Save/load uses `GKSaveService`.
+9. Demo-specific code may still own target selection, projectile travel, drawing, room transitions, and input bindings.
 
 ## Required Boundary Checks
 

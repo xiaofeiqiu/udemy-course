@@ -11,6 +11,9 @@ signal state_changed(old_state: StringName, new_state: StringName)
 
 var health: Node
 var inventory: Node
+var actor: Node
+var ability_component: Node
+var action_runner: Node
 var last_move_direction: Vector2 = Vector2.RIGHT
 var current_state: StringName = &"idle"
 var skill_cooldown_remaining: float = 0.0
@@ -24,9 +27,12 @@ var restore_order: int = 15
 var _regen_buffer: float = 0.0
 
 
-func setup(health_component: Node, inventory_component: Node) -> void:
+func setup(health_component: Node, inventory_component: Node, actor_node: Node = null, ability_component_node: Node = null, action_runner_node: Node = null) -> void:
 	health = health_component
 	inventory = inventory_component
+	actor = actor_node
+	ability_component = ability_component_node
+	action_runner = action_runner_node
 	if health != null and health.has_signal("died"):
 		var callable := Callable(self, "_on_died")
 		if not health.is_connected("died", callable):
@@ -34,21 +40,29 @@ func setup(health_component: Node, inventory_component: Node) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	skill_cooldown_remaining = maxf(0.0, skill_cooldown_remaining - delta)
+	if action_runner != null and action_runner.has_method("tick"):
+		action_runner.tick(delta)
+	if ability_component != null and ability_component.has_method("get_cooldown_remaining"):
+		skill_cooldown_remaining = ability_component.get_cooldown_remaining(&"spark")
+	else:
+		skill_cooldown_remaining = maxf(0.0, skill_cooldown_remaining - delta)
 
 	if _is_alive() and _can_regen():
 		_regen_buffer += regen_per_second * delta
-		var heal_amount := int(_regen_buffer)
+		var heal_amount: int = int(_regen_buffer)
 		if heal_amount > 0:
 			_regen_buffer -= heal_amount
-			health.heal(heal_amount, self)
+			if actor != null and actor.has_method("heal"):
+				actor.heal(heal_amount, actor)
+			else:
+				health.heal(heal_amount, self)
 
 	if not can_control or not _is_alive():
 		velocity = Vector2.ZERO
 		queue_redraw()
 		return
 
-	var direction := read_move_input()
+	var direction: Vector2 = read_move_input()
 	if direction.length_squared() > 0.0:
 		last_move_direction = direction
 
@@ -60,7 +74,7 @@ func _physics_process(delta: float) -> void:
 
 
 func read_move_input() -> Vector2:
-	var direction := Vector2.ZERO
+	var direction: Vector2 = Vector2.ZERO
 	if Input.is_action_pressed("move_left"):
 		direction.x -= 1.0
 	if Input.is_action_pressed("move_right"):
@@ -75,7 +89,7 @@ func read_move_input() -> Vector2:
 func set_state(next_state: StringName) -> void:
 	if current_state == next_state:
 		return
-	var old_state := current_state
+	var old_state: StringName = current_state
 	current_state = next_state
 	state_changed.emit(old_state, current_state)
 
@@ -89,15 +103,19 @@ func begin_skill_cooldown() -> void:
 
 
 func take_damage(amount: int, source: Node = null) -> int:
-	if health == null:
-		return 0
-	return health.apply_damage(amount, source, {"target": "player"})
+	if actor != null and actor.has_method("apply_damage"):
+		return actor.apply_damage(amount, source, {"target": "player"})
+	if health != null:
+		return health.apply_damage(amount, source, {"target": "player"})
+	return 0
 
 
 func heal(amount: int, source: Node = null) -> int:
-	if health == null:
-		return 0
-	return health.heal(amount, source)
+	if actor != null and actor.has_method("heal"):
+		return actor.heal(amount, source)
+	if health != null:
+		return health.heal(amount, source)
+	return 0
 
 
 func add_xp(amount: int) -> bool:
@@ -105,7 +123,7 @@ func add_xp(amount: int) -> bool:
 		return false
 
 	xp += amount
-	var leveled := false
+	var leveled: bool = false
 	while xp >= xp_to_next_level():
 		xp -= xp_to_next_level()
 		level += 1
@@ -165,7 +183,7 @@ func load_state(data: Dictionary, resolver: Variant = null) -> void:
 
 
 func _draw() -> void:
-	var body_color := Color(0.16, 0.45, 0.93)
+	var body_color: Color = Color(0.16, 0.45, 0.93)
 	if not _is_alive():
 		body_color = Color(0.18, 0.18, 0.22)
 
@@ -188,4 +206,3 @@ func _on_died(source: Node) -> void:
 	set_state(&"dead")
 	can_control = false
 	queue_redraw()
-

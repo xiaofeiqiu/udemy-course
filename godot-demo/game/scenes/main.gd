@@ -3,8 +3,22 @@ extends Node2D
 const PlayerScript := preload("res://game/actors/player/player_controller.gd")
 const EnemyScript := preload("res://game/actors/enemies/chaser_enemy_controller.gd")
 const HUDScript := preload("res://game/ui/hud.gd")
+const ActorScript := preload("res://addons/gameplay_modules/core/actors/gk_actor.gd")
+const ActionScript := preload("res://addons/gameplay_modules/core/actions/gk_action.gd")
+const ActionRunnerScript := preload("res://addons/gameplay_modules/core/actions/gk_action_runner.gd")
+const EventBusScript := preload("res://addons/gameplay_modules/core/events/gk_event_bus.gd")
 const HealthScript := preload("res://addons/gameplay_modules/modules/combat/gk_health_component.gd")
+const AbilityDefinitionScript := preload("res://addons/gameplay_modules/modules/ability/gk_ability_definition.gd")
+const AbilityComponentScript := preload("res://addons/gameplay_modules/modules/ability/gk_ability_component.gd")
+const DamageEffectScript := preload("res://addons/gameplay_modules/modules/effects/gk_damage_effect.gd")
+const HealEffectScript := preload("res://addons/gameplay_modules/modules/effects/gk_heal_effect.gd")
+const GiveItemEffectScript := preload("res://addons/gameplay_modules/modules/effects/gk_give_item_effect.gd")
+const QuestProgressEffectScript := preload("res://addons/gameplay_modules/modules/effects/gk_quest_progress_effect.gd")
 const InventoryScript := preload("res://addons/gameplay_modules/modules/inventory/gk_inventory_component.gd")
+const LootTableScript := preload("res://addons/gameplay_modules/modules/loot/gk_loot_table_definition.gd")
+const RewardScript := preload("res://addons/gameplay_modules/modules/loot/gk_reward_definition.gd")
+const QuestDefinitionScript := preload("res://addons/gameplay_modules/modules/quest/gk_quest_definition.gd")
+const QuestObjectiveDefinitionScript := preload("res://addons/gameplay_modules/modules/quest/gk_quest_objective_definition.gd")
 const QuestScript := preload("res://addons/gameplay_modules/modules/quest/gk_quest_component.gd")
 const SaveScript := preload("res://addons/gameplay_modules/modules/save/gk_save_service.gd")
 
@@ -14,19 +28,18 @@ const VILLAGE_EXIT := Rect2(Vector2(852, 232), Vector2(76, 116))
 const FIELD_EXIT := Rect2(Vector2(20, 232), Vector2(76, 116))
 const SHOP_POSITION := Vector2(250, 248)
 const ELDER_POSITION := Vector2(472, 226)
+const SLIME_QUEST_ID := "slime_cleanup"
+const DEFEAT_SLIME := "defeat_slime"
+const COLLECT_HERB := "collect_herb"
 const FIELD_SPAWNS := [
 	Vector2(360, 180),
 	Vector2(640, 338),
 ]
-const SLIME_LOOT := [
-	{"id": "herb", "amount": 1},
-	{"id": "potion", "amount": 1},
-]
-
 var player: Node
 var hud: CanvasLayer
 var quest: Node
 var save_service: Node
+var event_bus: Node
 var current_zone: String = "village"
 var message: String = ""
 var enemies: Array[Node] = []
@@ -40,6 +53,14 @@ var _message_timer: float = 0.0
 var _slash_timer: float = 0.0
 var _dry_run_results: Array[Dictionary] = []
 var _bgm_player: AudioStreamPlayer
+var _kit_usage: Dictionary = {}
+var _enemy_attack_action: Resource
+var _pickup_item_effect: Resource
+var _pickup_quest_effect: Resource
+var _kill_quest_effect: Resource
+var _slime_gold_reward: Resource
+var _quest_reward: Resource
+var _slime_loot_table: Resource
 
 
 func _ready() -> void:
@@ -110,7 +131,7 @@ func start_new_game() -> void:
 	player.set_state(&"idle")
 	player.health.configure(100)
 	player.inventory.reset_inventory(10)
-	player.inventory.add_item("potion", 1)
+	_apply_give_item_to_player("potion", 1)
 	quest.reset_quests()
 	_show_message("Arrived in the village.")
 	_update_hud()
@@ -127,13 +148,13 @@ func interact() -> bool:
 			return true
 
 		if player.position.distance_to(ELDER_POSITION) <= 70.0:
-			if quest.accept_quest():
+			if quest.accept_quest(SLIME_QUEST_ID):
 				_show_message("Quest accepted: clear the slimes and bring one herb.")
 				return true
-			if quest.can_complete():
+			if quest.can_complete(SLIME_QUEST_ID):
 				var gold_before: int = int(player.inventory.gold)
-				if quest.claim_reward():
-					player.inventory.add_gold(25)
+				if quest.claim_reward(SLIME_QUEST_ID):
+					_apply_reward_to_player(_quest_reward, {"source": "quest"})
 					player.add_xp(75)
 					_show_message("Quest completed. Reward: 25 gold and 75 XP.")
 					return player.inventory.gold > gold_before
@@ -181,19 +202,27 @@ func perform_attack() -> bool:
 		return false
 
 	var swing_center: Vector2 = player.position + player.last_move_direction.normalized() * 42.0
-	var hit_count: int = 0
+	var target_actors: Array[Node] = []
 	_slash_timer = 0.18
 
 	for enemy in enemies:
 		if not is_instance_valid(enemy) or not enemy.alive:
 			continue
 		if enemy.position.distance_to(swing_center) <= 58.0:
-			enemy.take_damage(player.attack_damage, player)
-			hit_count += 1
+			var target_actor: Node = _actor_of(enemy)
+			if target_actor != null:
+				target_actors.append(target_actor)
 
-	if hit_count > 0:
-		_show_message("Melee hit %d enemy." % hit_count)
-		return true
+	if target_actors.size() > 0:
+		var result: Dictionary = player.ability_component.try_use(&"melee", target_actors, {
+			"damage": player.attack_damage,
+			"tag": "melee",
+		}, event_bus)
+		_mark_kit_used("player_ability")
+		_mark_kit_used("action_runner")
+		_mark_kit_used("effect_damage")
+		_show_message("Melee hit %d enemy." % target_actors.size())
+		return bool(result.get("started", false))
 
 	_show_message("Melee attack missed.")
 	return false
@@ -211,15 +240,24 @@ func cast_skill() -> bool:
 	if direction.length_squared() == 0.0:
 		direction = Vector2.RIGHT
 
+	var cast_result: Dictionary = player.ability_component.try_use(&"spark", [], {
+		"damage": player.skill_damage,
+		"tag": "spark_cast",
+	}, event_bus)
+	if not bool(cast_result.get("started", false)):
+		_show_message("Skill is cooling down.")
+		return false
+
 	projectiles.append({
 		"x": player.position.x + direction.x * 26.0,
 		"y": player.position.y + direction.y * 26.0,
 		"dx": direction.x,
 		"dy": direction.y,
 		"ttl": 1.25,
-		"damage": player.skill_damage,
+		"ability_id": "spark",
 	})
-	player.begin_skill_cooldown()
+	_mark_kit_used("player_ability")
+	_mark_kit_used("action_runner")
 	_show_message("Cast spark bolt.")
 	return true
 
@@ -232,9 +270,17 @@ func use_potion() -> bool:
 		_show_message("No potion in inventory.")
 		return false
 
-	var healed: int = player.heal(35, player)
+	var old_health: int = int(player.health.current_health)
+	var result: Dictionary = player.ability_component.try_use(&"potion", [_player_actor()], {
+		"heal": 35,
+		"tag": "potion",
+	}, event_bus)
+	_mark_kit_used("player_ability")
+	_mark_kit_used("action_runner")
+	_mark_kit_used("effect_heal")
+	var healed: int = int(player.health.current_health) - old_health
 	_show_message("Potion restored %d HP." % healed)
-	return healed > 0
+	return bool(result.get("started", false)) and healed > 0
 
 
 func buy_potion() -> bool:
@@ -246,7 +292,7 @@ func buy_potion() -> bool:
 		_show_message("Need 5 gold for a potion.")
 		return false
 
-	player.inventory.add_item("potion", 1)
+	_apply_give_item_to_player("potion", 1)
 	_show_message("Bought one potion.")
 	return true
 
@@ -332,6 +378,10 @@ func _draw() -> void:
 
 
 func _build_game_nodes() -> void:
+	event_bus = EventBusScript.new()
+	event_bus.name = "EventBus"
+	add_child(event_bus)
+
 	save_service = SaveScript.new()
 	save_service.name = "SaveService"
 	add_child(save_service)
@@ -344,6 +394,9 @@ func _build_game_nodes() -> void:
 	player.name = "Player"
 	add_child(player)
 
+	var player_actor: Node = _make_actor(&"player", player)
+	player.add_child(player_actor)
+
 	var player_health: Node = HealthScript.new()
 	player_health.name = "Health"
 	player.add_child(player_health)
@@ -351,7 +404,23 @@ func _build_game_nodes() -> void:
 	var inventory: Node = InventoryScript.new()
 	inventory.name = "Inventory"
 	player.add_child(inventory)
-	player.setup(player_health, inventory)
+
+	var action_runner: Node = ActionRunnerScript.new()
+	action_runner.name = "ActionRunner"
+	player_actor.add_child(action_runner)
+
+	var ability_component: Node = AbilityComponentScript.new()
+	ability_component.name = "AbilityComponent"
+	player_actor.add_child(ability_component)
+	ability_component.setup(player_actor, action_runner)
+
+	player_actor.register_component(&"health", player_health)
+	player_actor.register_component(&"inventory", inventory)
+	player_actor.register_component(&"quest", quest)
+	player_actor.register_component(&"action_runner", action_runner)
+	player_actor.register_component(&"ability", ability_component)
+
+	player.setup(player_health, inventory, player_actor, ability_component, action_runner)
 
 	var camera: Camera2D = Camera2D.new()
 	camera.name = "Camera2D"
@@ -371,11 +440,109 @@ func _build_game_nodes() -> void:
 	inventory.connect("inventory_changed", Callable(self, "_on_inventory_changed"))
 	quest.connect("quest_reward_claimed", Callable(self, "_on_quest_reward_claimed"))
 
+	_build_kit_content()
+
 	save_service.register_saveable(self)
 	save_service.register_saveable(player)
 	save_service.register_saveable(player_health)
 	save_service.register_saveable(inventory)
 	save_service.register_saveable(quest)
+
+
+func _make_actor(actor_id: StringName, owner_node: Node) -> Node:
+	var actor: Node = ActorScript.new()
+	actor.name = "Actor"
+	actor.setup(actor_id, owner_node)
+	return actor
+
+
+func _build_kit_content() -> void:
+	var melee_damage: Resource = DamageEffectScript.new()
+	var spark_damage: Resource = DamageEffectScript.new()
+	var enemy_damage: Resource = DamageEffectScript.new()
+	var potion_heal: Resource = HealEffectScript.new()
+	var reward_give: Resource = GiveItemEffectScript.new()
+
+	var melee_action: Resource = _make_action(&"melee_attack", [melee_damage])
+	var spark_action: Resource = _make_action(&"spark_bolt", [spark_damage])
+	var potion_action: Resource = _make_action(&"use_potion", [potion_heal])
+	_enemy_attack_action = _make_action(&"enemy_contact", [enemy_damage])
+
+	var melee_ability: Resource = _make_ability(&"melee", "Melee", 0.2, melee_action)
+	var spark_ability: Resource = _make_ability(&"spark", "Spark Bolt", player.skill_cooldown, spark_action)
+	var potion_ability: Resource = _make_ability(&"potion", "Potion", 0.0, potion_action)
+	player.ability_component.register_ability(melee_ability)
+	player.ability_component.register_ability(spark_ability)
+	player.ability_component.register_ability(potion_ability)
+
+	_register_demo_quest()
+
+	_pickup_item_effect = GiveItemEffectScript.new()
+
+	_pickup_quest_effect = QuestProgressEffectScript.new()
+	_pickup_quest_effect.quest_id = SLIME_QUEST_ID
+	_pickup_quest_effect.objective_id = COLLECT_HERB
+
+	_kill_quest_effect = QuestProgressEffectScript.new()
+	_kill_quest_effect.quest_id = SLIME_QUEST_ID
+	_kill_quest_effect.objective_id = DEFEAT_SLIME
+
+	_slime_gold_reward = RewardScript.new()
+	_slime_gold_reward.reward_id = &"slime_gold"
+	_slime_gold_reward.gold = 3
+	_slime_gold_reward.effects = [reward_give]
+
+	_quest_reward = RewardScript.new()
+	_quest_reward.reward_id = &"slime_cleanup_reward"
+	_quest_reward.gold = 25
+	_quest_reward.effects = [reward_give]
+
+	var herb_reward: Resource = RewardScript.new()
+	herb_reward.reward_id = &"herb_drop"
+	herb_reward.item_id = "herb"
+	herb_reward.amount = 1
+
+	var potion_reward: Resource = RewardScript.new()
+	potion_reward.reward_id = &"potion_drop"
+	potion_reward.item_id = "potion"
+	potion_reward.amount = 1
+
+	_slime_loot_table = LootTableScript.new()
+	_slime_loot_table.rewards = [herb_reward, potion_reward]
+
+
+func _register_demo_quest() -> void:
+	var defeat_slime: Resource = QuestObjectiveDefinitionScript.new()
+	defeat_slime.objective_id = DEFEAT_SLIME
+	defeat_slime.display_name = "slimes"
+	defeat_slime.required_count = 2
+
+	var collect_herb: Resource = QuestObjectiveDefinitionScript.new()
+	collect_herb.objective_id = COLLECT_HERB
+	collect_herb.display_name = "herbs"
+	collect_herb.required_count = 1
+
+	var slime_quest: Resource = QuestDefinitionScript.new()
+	slime_quest.quest_id = SLIME_QUEST_ID
+	slime_quest.display_name = "Slime Cleanup"
+	slime_quest.objectives = [defeat_slime, collect_herb]
+	quest.register_quest(slime_quest)
+
+
+func _make_action(action_id: StringName, effects: Array[Resource]) -> Resource:
+	var action: Resource = ActionScript.new()
+	action.action_id = action_id
+	action.effects = effects
+	return action
+
+
+func _make_ability(ability_id: StringName, display_name: String, cooldown: float, action: Resource) -> Resource:
+	var ability: Resource = AbilityDefinitionScript.new()
+	ability.ability_id = ability_id
+	ability.display_name = display_name
+	ability.cooldown = cooldown
+	ability.action = action
+	return ability
 
 
 func _spawn_field_enemies(snapshots: Array = []) -> void:
@@ -402,11 +569,22 @@ func _make_enemy(enemy_id: String, enemy_position: Vector2, health_value: int) -
 	enemy.position = enemy_position
 	add_child(enemy)
 
+	var enemy_actor: Node = _make_actor(StringName(enemy_id), enemy)
+	enemy.add_child(enemy_actor)
+
 	var enemy_health: Node = HealthScript.new()
 	enemy_health.name = "Health"
 	enemy.add_child(enemy_health)
 	enemy_health.configure(health_value)
-	enemy.setup(enemy_id, player, enemy_health)
+
+	var enemy_action_runner: Node = ActionRunnerScript.new()
+	enemy_action_runner.name = "ActionRunner"
+	enemy_actor.add_child(enemy_action_runner)
+
+	enemy_actor.register_component(&"health", enemy_health)
+	enemy_actor.register_component(&"action_runner", enemy_action_runner)
+
+	enemy.setup(enemy_id, player, enemy_health, enemy_actor, enemy_action_runner)
 	enemy.connect("killed", Callable(self, "_on_enemy_killed"))
 	enemy.connect("hit_player", Callable(self, "_on_enemy_hit_player"))
 
@@ -429,21 +607,112 @@ func _enemy_snapshots() -> Array:
 	return snapshots
 
 
+func _player_actor() -> Node:
+	return _actor_of(player)
+
+
+func _actor_of(node: Node) -> Node:
+	if node == null:
+		return null
+	var value: Variant = node.get("actor")
+	if value is Node:
+		return value
+	return null
+
+
+func _new_context(source_actor: Node, targets: Array[Node], payload: Dictionary = {}) -> RefCounted:
+	var context_script: Script = preload("res://addons/gameplay_modules/core/effects/gk_effect_context.gd")
+	var context: RefCounted = context_script.new().setup(source_actor, null, payload, event_bus)
+	context.set_targets(targets)
+	return context
+
+
+func _apply_effect_to_player(effect: Resource, payload: Dictionary = {}) -> Dictionary:
+	if effect == null:
+		return {"applied": false}
+	var context: RefCounted = _new_context(_player_actor(), [_player_actor()], payload)
+	var result: Dictionary = effect.apply(context)
+	_mark_kit_used("effect_" + str(result.get("effect_id", "unknown")))
+	return result
+
+
+func _apply_reward_to_player(reward: Resource, payload: Dictionary = {}) -> Array[Dictionary]:
+	if reward == null:
+		return []
+	var context: RefCounted = _new_context(_player_actor(), [_player_actor()], payload)
+	var results: Array[Dictionary] = reward.apply(context)
+	_mark_kit_used("reward")
+	return results
+
+
+func _apply_give_item_to_player(item_id: String, amount: int) -> bool:
+	var result: Dictionary = _apply_effect_to_player(_pickup_item_effect, {
+		"item_id": item_id,
+		"item_amount": amount,
+	})
+	return bool(result.get("applied", false))
+
+
+func _apply_damage_with_kit(source_actor: Node, target_actor: Node, amount: int, tag: String) -> int:
+	if source_actor == null:
+		source_actor = _player_actor()
+	if target_actor == null:
+		return 0
+	var old_health: int = 0
+	var health: Node = target_actor.get_component(&"health")
+	if health != null:
+		old_health = int(health.current_health)
+	var damage_effect: Resource = DamageEffectScript.new()
+	var context: RefCounted = _new_context(source_actor, [target_actor], {
+		"damage": amount,
+		"tag": tag,
+	})
+	damage_effect.apply(context)
+	_mark_kit_used("effect_damage")
+	if health == null:
+		return 0
+	return old_health - int(health.current_health)
+
+
+func _mark_kit_used(key: String) -> void:
+	_kit_usage[key] = int(_kit_usage.get(key, 0)) + 1
+
+
+func _kit_used(key: String) -> bool:
+	return int(_kit_usage.get(key, 0)) > 0
+
+
 func _on_enemy_killed(enemy: Node) -> void:
 	slain_count += 1
-	quest.progress_objective("defeat_slime", 1)
-	player.inventory.add_gold(3)
+	_apply_effect_to_player(_kill_quest_effect, {"source": "enemy_killed"})
+	_apply_reward_to_player(_slime_gold_reward, {"source": "enemy_killed"})
 	if player.add_xp(35):
 		_show_message("Level up! New level: %d." % player.level)
 	else:
 		_show_message("Enemy defeated. Loot dropped.")
 
-	var loot: Dictionary = SLIME_LOOT[(slain_count - 1) % SLIME_LOOT.size()]
-	_add_pickup(str(loot["id"]), enemy.position + Vector2(20, -6), int(loot["amount"]))
+	var reward: Resource = _slime_loot_table.roll()
+	if reward != null:
+		var payload: Dictionary = reward.build_payload()
+		_mark_kit_used("loot_table")
+		_add_pickup(str(payload.get("item_id", "")), enemy.position + Vector2(20, -6), int(payload.get("item_amount", 1)))
 
 
 func _on_enemy_hit_player(amount: int, enemy: Node) -> void:
-	var applied: int = player.take_damage(amount, enemy)
+	var old_health: int = int(player.health.current_health)
+	var enemy_actor: Node = _actor_of(enemy)
+	if enemy_actor != null:
+		var runner: Node = enemy_actor.get_component(&"action_runner")
+		var context: RefCounted = _new_context(enemy_actor, [_player_actor()], {
+			"damage": amount,
+			"tag": "enemy_contact",
+		})
+		if runner != null:
+			runner.try_start(_enemy_attack_action, context, 0.0)
+			_mark_kit_used("enemy_action")
+			_mark_kit_used("action_runner")
+			_mark_kit_used("effect_damage")
+	var applied: int = old_health - int(player.health.current_health)
 	if applied > 0:
 		_show_message("Enemy hit player for %d." % applied)
 
@@ -484,9 +753,12 @@ func _collect_nearby_pickup() -> bool:
 
 		var item_id: String = str(pickup["id"])
 		var amount: int = int(pickup.get("amount", 1))
-		player.inventory.add_item(item_id, amount)
+		_apply_give_item_to_player(item_id, amount)
 		if item_id == "herb":
-			quest.progress_objective("collect_herb", amount)
+			_apply_effect_to_player(_pickup_quest_effect, {
+				"quest_amount": amount,
+				"source": "pickup",
+			})
 		pickups.remove_at(index)
 		_show_message("Picked up %s x%d." % [item_id, amount])
 		return true
@@ -508,7 +780,14 @@ func _update_projectiles(delta: float) -> void:
 			if not is_instance_valid(enemy) or not enemy.alive:
 				continue
 			if enemy.position.distance_to(position) <= 26.0:
-				enemy.take_damage(int(projectile["damage"]), player)
+				var target_actor: Node = _actor_of(enemy)
+				if target_actor != null:
+					player.ability_component.apply_effects(&"spark", [target_actor], {
+						"damage": player.skill_damage,
+						"tag": "spark_hit",
+					}, event_bus)
+					_mark_kit_used("player_ability")
+					_mark_kit_used("effect_damage")
 				consumed = true
 				_show_message("Spark bolt hit.")
 				break
@@ -643,6 +922,7 @@ func _map_key(action_name: String, keycode: Key) -> void:
 func _run_dry_run() -> void:
 	print("[DRY_RUN] Starting RPG kit demo smoke run")
 	_dry_run_results.clear()
+	_kit_usage.clear()
 	start_new_game()
 
 	var start_position: Vector2 = player.position
@@ -651,7 +931,7 @@ func _run_dry_run() -> void:
 
 	player.position = ELDER_POSITION
 	interact()
-	_dry_check("quest can be accepted", quest.is_active())
+	_dry_check("quest can be accepted", quest.is_active(SLIME_QUEST_ID))
 
 	player.position = VILLAGE_EXIT.get_center()
 	interact()
@@ -672,15 +952,15 @@ func _run_dry_run() -> void:
 
 	for enemy in enemies:
 		if is_instance_valid(enemy) and enemy.alive:
-			enemy.take_damage(999, player)
+			_apply_damage_with_kit(_player_actor(), _actor_of(enemy), 999, "dry_run_kill")
 	_dry_check("enemies can die", slain_count >= 2)
-	_dry_check("combat advances quest", quest.get_objective_current("defeat_slime") >= 2)
+	_dry_check("combat advances quest", quest.get_objective_current(DEFEAT_SLIME, SLIME_QUEST_ID) >= 2)
 
 	if not pickups.is_empty():
 		player.position = Vector2(float(pickups[0]["x"]), float(pickups[0]["y"]))
 	_collect_nearby_pickup()
 	_dry_check("inventory receives loot", player.inventory.get_count("herb") >= 1 or player.inventory.get_count("potion") >= 1)
-	_dry_check("pickup advances quest", quest.get_objective_current("collect_herb") >= 1)
+	_dry_check("pickup advances quest", quest.get_objective_current(COLLECT_HERB, SLIME_QUEST_ID) >= 1)
 
 	change_zone("village")
 	_dry_check("player can enter village", current_zone == "village")
@@ -688,7 +968,7 @@ func _run_dry_run() -> void:
 	player.position = ELDER_POSITION
 	var gold_before: int = int(player.inventory.gold)
 	interact()
-	_dry_check("quest can complete with reward", quest.has_claimed_reward() and int(player.inventory.gold) > gold_before)
+	_dry_check("quest can complete with reward", quest.has_claimed_reward(SLIME_QUEST_ID) and int(player.inventory.gold) > gold_before)
 
 	player.position = SHOP_POSITION
 	var potion_before: int = player.inventory.get_count("potion")
@@ -696,16 +976,16 @@ func _run_dry_run() -> void:
 	_dry_check("shop can sell items", player.inventory.get_count("potion") > potion_before)
 
 	var attack_before: int = int(player.attack_damage)
-	player.inventory.add_gold(50)
+	_apply_effect_to_player(_pickup_item_effect, {"gold": 50})
 	buy_upgrade()
 	_dry_check("player can upgrade", int(player.attack_damage) > attack_before)
 
-	player.health.apply_damage(45, self)
+	_apply_damage_with_kit(_player_actor(), _player_actor(), 45, "dry_run_player_damage")
 	var player_hp_before: int = int(player.health.current_health)
 	use_potion()
 	_dry_check("player can heal", int(player.health.current_health) > player_hp_before)
 
-	player.health.apply_damage(999, self)
+	_apply_damage_with_kit(_player_actor(), _player_actor(), 999, "dry_run_player_death")
 	_dry_check("player can die", not player.health.is_alive() and player.current_state == &"dead")
 
 	player.health.revive()
@@ -725,6 +1005,11 @@ func _run_dry_run() -> void:
 	)
 
 	_dry_check("background music is configured", _bgm_player != null and _bgm_player.stream != null)
+	_dry_check("kit action runner used", _kit_used("action_runner"))
+	_dry_check("kit damage effect used", _kit_used("effect_damage"))
+	_dry_check("kit heal effect used", _kit_used("effect_heal"))
+	_dry_check("kit quest effect used", _kit_used("effect_quest_progress"))
+	_dry_check("kit reward/loot used", _kit_used("reward") and _kit_used("loot_table"))
 	_finish_dry_run()
 
 

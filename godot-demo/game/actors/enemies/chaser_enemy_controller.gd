@@ -12,15 +12,19 @@ signal hit_player(amount: int, enemy: Node)
 var enemy_id: String = "slime"
 var target: Node
 var health: Node
+var actor: Node
+var action_runner: Node
 var alive: bool = true
 var attack_cooldown_remaining: float = 0.0
 var current_state: StringName = &"idle"
 
 
-func setup(new_enemy_id: String, chase_target: Node, health_component: Node) -> void:
+func setup(new_enemy_id: String, chase_target: Node, health_component: Node, actor_node: Node = null, action_runner_node: Node = null) -> void:
 	enemy_id = new_enemy_id
 	target = chase_target
 	health = health_component
+	actor = actor_node
+	action_runner = action_runner_node
 	alive = true
 	set_physics_process(true)
 
@@ -31,6 +35,8 @@ func setup(new_enemy_id: String, chase_target: Node, health_component: Node) -> 
 
 
 func _physics_process(delta: float) -> void:
+	if action_runner != null and action_runner.has_method("tick"):
+		action_runner.tick(delta)
 	if not alive or target == null:
 		velocity = Vector2.ZERO
 		queue_redraw()
@@ -62,9 +68,11 @@ func try_attack() -> bool:
 
 
 func take_damage(amount: int, source: Node = null) -> int:
-	if health == null:
-		return 0
-	return health.apply_damage(amount, source, {"enemy_id": enemy_id})
+	if actor != null and actor.has_method("apply_damage"):
+		return actor.apply_damage(amount, source, {"enemy_id": enemy_id})
+	if health != null:
+		return health.apply_damage(amount, source, {"enemy_id": enemy_id})
+	return 0
 
 
 func save_snapshot() -> Dictionary:
@@ -87,8 +95,8 @@ func _draw() -> void:
 	draw_circle(Vector2(5, -5), 3.0, Color(1.0, 0.76, 0.64))
 
 	if health != null:
-		var max_health := maxf(1.0, float(health.max_health))
-		var ratio := clampf(float(health.current_health) / max_health, 0.0, 1.0)
+		var max_health: float = maxf(1.0, float(health.max_health))
+		var ratio: float = clampf(float(health.current_health) / max_health, 0.0, 1.0)
 		draw_rect(Rect2(Vector2(-18, -28), Vector2(36, 5)), Color(0.12, 0.04, 0.04))
 		draw_rect(Rect2(Vector2(-18, -28), Vector2(36 * ratio, 5)), Color(0.9, 0.16, 0.12))
 

@@ -5,10 +5,7 @@ signal quest_progressed(quest_id: String, objective_id: String, current: int, re
 signal quest_completed(quest_id: String)
 signal quest_reward_claimed(quest_id: String)
 
-const SLIME_QUEST_ID := "slime_cleanup"
-const DEFEAT_SLIME := "defeat_slime"
-const COLLECT_HERB := "collect_herb"
-
+var quest_definitions: Dictionary = {}
 var active_quests: Dictionary = {}
 var completed_quests: Dictionary = {}
 var claimed_rewards: Dictionary = {}
@@ -21,21 +18,36 @@ func reset_quests() -> void:
 	claimed_rewards.clear()
 
 
-func accept_quest(quest_id: String = SLIME_QUEST_ID) -> bool:
+func register_quest(definition: Resource) -> void:
+	if definition == null:
+		return
+	var quest_id: String = str(definition.get("quest_id"))
+	if quest_id.is_empty():
+		return
+	quest_definitions[quest_id] = definition
+
+
+func accept_quest(quest_id: String = "") -> bool:
+	quest_id = _resolve_quest_id(quest_id)
+	if quest_id.is_empty():
+		return false
 	if active_quests.has(quest_id) or completed_quests.has(quest_id):
 		return false
 
+	var definition: Resource = quest_definitions.get(quest_id, null)
+	if definition == null:
+		return false
+
 	active_quests[quest_id] = {
-		"objectives": {
-			DEFEAT_SLIME: {"current": 0, "required": 2},
-			COLLECT_HERB: {"current": 0, "required": 1},
-		}
+		"display_name": str(definition.get("display_name")),
+		"objectives": definition.build_objective_state(),
 	}
 	quest_accepted.emit(quest_id)
 	return true
 
 
-func progress_objective(objective_id: String, amount: int = 1, quest_id: String = SLIME_QUEST_ID) -> bool:
+func progress_objective(objective_id: String, amount: int = 1, quest_id: String = "") -> bool:
+	quest_id = _resolve_quest_id(quest_id)
 	if amount <= 0 or not active_quests.has(quest_id):
 		return false
 
@@ -62,7 +74,8 @@ func progress_objective(objective_id: String, amount: int = 1, quest_id: String 
 	return false
 
 
-func can_complete(quest_id: String = SLIME_QUEST_ID) -> bool:
+func can_complete(quest_id: String = "") -> bool:
+	quest_id = _resolve_quest_id(quest_id)
 	if not active_quests.has(quest_id):
 		return false
 
@@ -74,7 +87,8 @@ func can_complete(quest_id: String = SLIME_QUEST_ID) -> bool:
 	return true
 
 
-func claim_reward(quest_id: String = SLIME_QUEST_ID) -> bool:
+func claim_reward(quest_id: String = "") -> bool:
+	quest_id = _resolve_quest_id(quest_id)
 	if not can_complete(quest_id):
 		return false
 
@@ -85,19 +99,23 @@ func claim_reward(quest_id: String = SLIME_QUEST_ID) -> bool:
 	return true
 
 
-func is_active(quest_id: String = SLIME_QUEST_ID) -> bool:
+func is_active(quest_id: String = "") -> bool:
+	quest_id = _resolve_quest_id(quest_id)
 	return active_quests.has(quest_id)
 
 
-func is_completed(quest_id: String = SLIME_QUEST_ID) -> bool:
+func is_completed(quest_id: String = "") -> bool:
+	quest_id = _resolve_quest_id(quest_id)
 	return completed_quests.has(quest_id)
 
 
-func has_claimed_reward(quest_id: String = SLIME_QUEST_ID) -> bool:
+func has_claimed_reward(quest_id: String = "") -> bool:
+	quest_id = _resolve_quest_id(quest_id)
 	return claimed_rewards.has(quest_id)
 
 
-func get_objective_current(objective_id: String, quest_id: String = SLIME_QUEST_ID) -> int:
+func get_objective_current(objective_id: String, quest_id: String = "") -> int:
+	quest_id = _resolve_quest_id(quest_id)
 	if not active_quests.has(quest_id):
 		return 0
 	var objectives: Dictionary = active_quests[quest_id].get("objectives", {})
@@ -107,16 +125,28 @@ func get_objective_current(objective_id: String, quest_id: String = SLIME_QUEST_
 
 
 func get_status_text() -> String:
-	if has_claimed_reward():
-		return "Quest complete: village is safe"
-	if not is_active():
-		return "Quest available: talk to the elder"
+	if active_quests.is_empty():
+		if not claimed_rewards.is_empty():
+			return "Quest complete"
+		return "No active quest"
 
-	var kill_now := get_objective_current(DEFEAT_SLIME)
-	var herb_now := get_objective_current(COLLECT_HERB)
-	if can_complete():
-		return "Quest ready: return to the elder"
-	return "Quest: slimes %d/2, herbs %d/1" % [kill_now, herb_now]
+	var quest_id: String = _resolve_quest_id("")
+	var quest: Dictionary = active_quests.get(quest_id, {})
+	var display_name: String = str(quest.get("display_name", quest_id))
+	if can_complete(quest_id):
+		return "Quest ready: %s" % display_name
+
+	var parts: Array[String] = []
+	var objectives: Dictionary = quest.get("objectives", {})
+	for objective_id in objectives.keys():
+		var objective: Dictionary = objectives[objective_id]
+		var label: String = str(objective.get("display_name", objective_id))
+		parts.append("%s %d/%d" % [
+			label,
+			int(objective.get("current", 0)),
+			int(objective.get("required", 1)),
+		])
+	return "%s: %s" % [display_name, ", ".join(parts)]
 
 
 func get_save_id() -> String:
@@ -136,3 +166,12 @@ func load_state(data: Dictionary, resolver: Variant = null) -> void:
 	completed_quests = data.get("completed_quests", {}).duplicate(true)
 	claimed_rewards = data.get("claimed_rewards", {}).duplicate(true)
 
+
+func _resolve_quest_id(quest_id: String) -> String:
+	if not quest_id.is_empty():
+		return quest_id
+	if not active_quests.is_empty():
+		return str(active_quests.keys()[0])
+	if not quest_definitions.is_empty():
+		return str(quest_definitions.keys()[0])
+	return ""

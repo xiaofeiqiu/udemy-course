@@ -4,8 +4,12 @@ This is a small Godot 4 feasibility prototype for the course plan. It lives
 inside `udemy-course/` because the expected sibling project `../rpg-kit/` is
 outside the current writable workspace.
 
-The prototype is intentionally compact. It proves the course can produce a
-playable Action RPG slice before the full reusable kit is built.
+The prototype is intentionally compact. It now proves two things:
+
+1. The course can produce a playable Action RPG slice.
+2. The slice can be driven through a small reusable gameplay kit instead of
+   hard-coding combat, ability, effect, loot, quest, and save results in the
+   scene script.
 
 ## Run
 
@@ -51,6 +55,9 @@ healing
 player death
 save/load
 background music configuration
+kit action runner usage
+kit damage/heal/quest effects
+kit reward/loot usage
 ```
 
 ## Manual Controls
@@ -73,8 +80,24 @@ R              restart
 Reusable module code lives under `addons/gameplay_modules/`:
 
 ```text
+core/actors/gk_actor.gd
+core/actions/gk_action.gd
+core/actions/gk_action_runner.gd
+core/effects/gk_effect.gd
+core/effects/gk_effect_context.gd
+core/events/gk_event_bus.gd
+ability/gk_ability_definition.gd
+ability/gk_ability_component.gd
 combat/gk_health_component.gd
+effects/gk_damage_effect.gd
+effects/gk_heal_effect.gd
+effects/gk_give_item_effect.gd
+effects/gk_quest_progress_effect.gd
 inventory/gk_inventory_component.gd
+loot/gk_loot_table_definition.gd
+loot/gk_reward_definition.gd
+quest/gk_quest_definition.gd
+quest/gk_quest_objective_definition.gd
 quest/gk_quest_component.gd
 save/gk_save_service.gd
 ```
@@ -88,7 +111,21 @@ game/actors/enemies/chaser_enemy_controller.gd
 game/ui/hud.gd
 ```
 
-This is not the final course architecture. It is a runnable proof that the
-planned gameplay loop is feasible and that the next course build can graduate
-features into reusable modules without starting from a blank project.
+The demo scene still owns demo-specific work: target selection, room switching,
+projectile travel, shop proximity, drawing, and input bindings. Gameplay
+results run through kit definitions/actions/effects/rewards:
 
+```text
+melee damage       -> GKAbilityComponent -> GKActionRunner -> GKDamageEffect
+spark damage       -> GKAbilityDefinition -> GKAction -> GKDamageEffect
+potion healing     -> GKAbilityComponent -> GKActionRunner -> GKHealEffect
+pickup inventory   -> GKGiveItemEffect -> GKInventoryComponent
+quest progress     -> GKQuestProgressEffect -> GKQuestComponent
+enemy loot         -> GKLootTableDefinition -> GKRewardDefinition
+quest reward gold  -> GKRewardDefinition -> GKGiveItemEffect
+quest content      -> GKQuestDefinition + GKQuestObjectiveDefinition
+save/load          -> GKSaveService
+```
+
+This is still not the final polished course architecture, but it is now a
+runnable proof that the game can be built through the kit path.
